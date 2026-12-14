@@ -4,20 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Жёлтая Пресса 🎄 Новогодний выпуск</title>
-<meta name="description" content="Редакционная планёрка «Жёлтая пресса»: регистрация, жеребьёвка, секретные конверты и голосование.">
+<meta name="description" content="Жёлтая пресса — новогодняя встреча с коллегами: регистрация, жеребьёвка, секретные конверты и оценки выступлений.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📰</text></svg>">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<canvas id="snow" aria-hidden="true"></canvas>
-<div class="garland" id="garland" aria-hidden="true"></div>
-
-<div class="masthead-wrap">
-  <div class="sticker">срочно в номер!</div>
-  <h1 class="masthead">Жёлтая пресса</h1>
-  <div class="subline">🎄 новогодний выпуск · редакционная планёрка 🎄</div>
-</div>
-
+<header>
+  <div class="edition"><b>Legal Collection</b><span>Новогодний выпуск</span></div>
+  <h1>Жёлтая пресса</h1>
+</header>
 <div class="phasebar">
   <span id="phase-badge" class="badge"></span>
   <span id="userbox"></span>
@@ -25,8 +20,10 @@
 
 <main id="app"><div class="card">Загружаем выпуск…</div></main>
 
-<footer class="footer">Улики притянуты за уши, совесть редакции чиста. Выходит один раз — на Новый год. 🎅</footer>
-
+<footer>
+  <b>Срочно</b><div class="wire"><div id="news"></div></div>
+  <button id="pause" aria-label="Остановить строку">Ⅱ</button>
+</footer>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script src="/app.js"></script>

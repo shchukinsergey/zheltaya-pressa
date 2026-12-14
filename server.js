@@ -2,11 +2,11 @@
 'use strict';
 
 /*
- * «Жёлтая пресса» — новогодняя редакционная планёрка.
- * Zero-dependency Node.js сервер: статики не нужен ни npm install, ни БД.
+ * «Жёлтая пресса» — новогодняя встреча с коллегами.
+ * Zero-dependency Node.js сервер: не нужен ни npm install, ни БД.
  *
  * Фазы игры (переключает организатор из админ-панели):
- *   registration → preparation → voting → results
+ *   registration → preparation → show → results
  *
  * Деплой на Amvera: переменная окружения AMVERA проставляется платформой,
  * база при этом пишется в персистентный том /data/db.json.
@@ -35,8 +35,8 @@ const MAX_BODY = 64 * 1024;
 
 const NOMINATIONS = [
   { key: 'plausible', emoji: '🕵️', title: 'Самое правдоподобное', hint: 'В это реально поверить — и от этого не по себе' },
-  { key: 'funny', emoji: '😂', title: 'Самое смешное', hint: 'Зал рыдал, жертва смеялась последней' },
-  { key: 'paranoia', emoji: '🤯', title: 'Тотальная паранойя', hint: 'Улики притянуты за уши так, что уши трещат' },
+  { key: 'funny', emoji: '😂', title: 'Самое смешное', hint: 'Зал смеялся до слёз' },
+  { key: 'paranoia', emoji: '🤯', title: 'Тотальная паранойя', hint: 'Даже у мандаринов нашёлся тайный план' },
 ];
 
 // ------------------------- База данных (JSON-файл) -------------------------
@@ -46,11 +46,12 @@ function defaultDb() {
     users: [],        // { id, login, loginLower, name, salt, hash, isAdmin, facts: [], createdAt }
     sessions: {},     // token -> { userId, expires }
     state: {
-      phase: 'registration', eventDate: null, drawAt: null, votingAt: null, resultsAt: null,
+      phase: 'registration', issue2026: true, eventDate: '2026-12-30', drawAt: null, showAt: null, resultsAt: null,
       order: [],      // порядок выступлений: [userId]
+      currentIdx: 0,  // индекс текущего выступающего в order
     },
     assignments: {},  // editorId -> { victimId, facts: [] }  (снимок фактов на момент жеребьёвки)
-    ballots: {},      // voterId -> { plausible, funny, paranoia }
+    ratings: {},      // editorId -> { voterId -> { plausible: 1..5, funny: 1..5, paranoia: 1..5 } }
   };
 }
 
@@ -62,6 +63,14 @@ function loadDb() {
     db = Object.assign(defaultDb(), parsed);
     // state сливаем с дефолтом по-полево — чтобы старые базы не теряли новые поля
     db.state = Object.assign(defaultDb().state, parsed.state || {});
+    // Apply the issue date once, retaining any time already chosen by the host.
+    if (!parsed.state?.issue2026) {
+      db.state.eventDate ??= '2026-12-30';
+      db.state.issue2026 = true;
+    }
+    if (db.state.phase === 'voting') db.state.phase = 'show';
+    if (!Number.isInteger(db.state.currentIdx) || db.state.currentIdx < 0) db.state.currentIdx = 0;
+    if (!db.ratings || typeof db.ratings !== 'object') db.ratings = {};
   } catch (err) {
     if (err.code !== 'ENOENT') {
       console.error('Не удалось прочитать ' + DATA_FILE + ': ' + err.message + ' — начинаю с чистой базы.');
@@ -158,11 +167,25 @@ function readBody(req) {
 const rl = new Map();
 function rateLimited(key) {
   const now = Date.now();
+  if (rl.size > 500) {
+    for (const [k, v] of rl) {
+      if (now > v.reset) rl.delete(k);
+    }
+  }
   const rec = rl.get(key) || { n: 0, reset: now + 10 * 60 * 1000 };
   if (now > rec.reset) { rec.n = 0; rec.reset = now + 10 * 60 * 1000; }
   rec.n += 1;
   rl.set(key, rec);
   return rec.n > 30;
+}
+
+function checkAdminCode(raw) {
+  if (typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  const a = crypto.createHash('sha256').update(trimmed).digest();
+  const b = crypto.createHash('sha256').update(ADMIN_CODE).digest();
+  return crypto.timingSafeEqual(a, b);
 }
 
 function clientIp(req) {
@@ -211,7 +234,7 @@ function normFacts(raw) {
   const facts = raw
     .map(f => (typeof f === 'string' ? f.trim() : ''))
     .filter(Boolean);
-  if (facts.length < 1 || facts.length > 2) return null;
+  if (facts.length !== 2) return null;
   if (facts.some(f => f.length < 5 || f.length > 400)) return null;
   return facts;
 }
@@ -242,49 +265,134 @@ function doDraw() {
   });
   db.state.phase = 'preparation';
   db.state.drawAt = new Date().toISOString();
-  db.state.votingAt = null;
+  db.state.showAt = null;
   db.state.resultsAt = null;
-  db.ballots = {};
+  db.state.currentIdx = 0;
+  db.ratings = {};
   return { ok: true };
 }
 
-function computeResults() {
-  const nameOf = id => (db.users.find(u => u.id === id) || {}).name || '???';
-  const tally = {};
-  const total = {};
-  NOMINATIONS.forEach(n => { tally[n.key] = {}; });
-
-  for (const ballot of Object.values(db.ballots)) {
-    for (const n of NOMINATIONS) {
-      const target = ballot[n.key];
-      if (typeof target === 'string' && db.users.some(u => u.id === target)) {
-        tally[n.key][target] = (tally[n.key][target] || 0) + 1;
-        total[target] = (total[target] || 0) + 1;
-      }
-    }
+function ensureShowOrder() {
+  const assignedIds = db.users
+    .map(u => u.id)
+    .filter(id => Boolean(db.assignments[id]));
+  const existing = db.state.order.filter(id => assignedIds.includes(id));
+  const uniqueExisting = [...new Set(existing)];
+  if (uniqueExisting.length !== assignedIds.length) {
+    db.state.order = shuffle(assignedIds);
+    db.state.currentIdx = 0;
+  } else {
+    db.state.order = uniqueExisting;
   }
+  if (db.state.order.length === 0) {
+    db.state.currentIdx = 0;
+  } else if (db.state.currentIdx < 0) {
+    db.state.currentIdx = 0;
+  } else if (db.state.currentIdx >= db.state.order.length) {
+    db.state.currentIdx = db.state.order.length - 1;
+  }
+}
+
+function isValidStar(v) {
+  return Number.isInteger(v) && v >= 1 && v <= 5;
+}
+
+function isUserFullyRatedSpeaker(editorId, voterId) {
+  const r = db.ratings[editorId] && db.ratings[editorId][voterId];
+  if (!r) return false;
+  return NOMINATIONS.every(n => isValidStar(r[n.key]));
+}
+
+function ratedCountFor(editorId) {
+  let count = 0;
+  for (const u of db.users) {
+    if (u.id === editorId) continue;
+    if (isUserFullyRatedSpeaker(editorId, u.id)) count += 1;
+  }
+  return count;
+}
+
+function expectedRatersFor(editorId) {
+  return db.users.filter(u => u.id !== editorId).length;
+}
+
+function sameAvg(a, b) {
+  // Точное сравнение дробей sum/count без ошибок округления.
+  return a.sum * b.count === b.sum * a.count;
+}
+
+function cmpScore(a, b) {
+  const diff = (b.sum * a.count) - (a.sum * b.count);
+  if (diff !== 0) return diff;
+  if (b.sum !== a.sum) return b.sum - a.sum;
+  return a.name.localeCompare(b.name, 'ru');
+}
+
+function computeResults() {
+  const validUserIds = new Set(db.users.map(u => u.id));
+  const editors = db.users.filter(u => db.assignments[u.id]);
 
   const perNomination = NOMINATIONS.map(n => {
-    const entries = Object.entries(tally[n.key])
-      .map(([id, votes]) => ({ editorId: id, name: nameOf(id), votes }))
-      .sort((a, b) => b.votes - a.votes || a.name.localeCompare(b.name, 'ru'));
-    const max = entries.length ? entries[0].votes : 0;
+    const entries = [];
+    for (const ed of editors) {
+      const byVoter = db.ratings[ed.id] || {};
+      let sum = 0;
+      let count = 0;
+      for (const [voterId, score] of Object.entries(byVoter)) {
+        if (voterId === ed.id || !validUserIds.has(voterId) || !score) continue;
+        const val = score[n.key];
+        if (isValidStar(val)) { sum += val; count += 1; }
+      }
+      if (count > 0) {
+        entries.push({
+          editorId: ed.id,
+          name: ed.name,
+          sum,
+          count,
+          avg: Number((sum / count).toFixed(2)),
+        });
+      }
+    }
+    entries.sort(cmpScore);
+    const winners = entries.length ? entries.filter(e => sameAvg(e, entries[0])) : [];
     return {
       key: n.key, title: n.title, emoji: n.emoji, hint: n.hint,
       entries,
-      winners: max > 0 ? entries.filter(e => e.votes === max) : [],
+      winners,
     };
   });
 
-  const totalEntries = Object.entries(total)
-    .map(([id, votes]) => ({ editorId: id, name: nameOf(id), votes }))
-    .sort((a, b) => b.votes - a.votes || a.name.localeCompare(b.name, 'ru'));
-  const maxTotal = totalEntries.length ? totalEntries[0].votes : 0;
+  const totalEntries = [];
+  for (const ed of editors) {
+    const byVoter = db.ratings[ed.id] || {};
+    let sum = 0;
+    let count = 0;
+    for (const [voterId, score] of Object.entries(byVoter)) {
+      if (voterId === ed.id || !validUserIds.has(voterId) || !score) continue;
+      for (const n of NOMINATIONS) {
+        const val = score[n.key];
+        if (isValidStar(val)) { sum += val; count += 1; }
+      }
+    }
+    if (count > 0) {
+      totalEntries.push({
+        editorId: ed.id,
+        name: ed.name,
+        sum,
+        count,
+        avg: Number((sum / count).toFixed(2)),
+      });
+    }
+  }
+  totalEntries.sort(cmpScore);
+  const top = totalEntries[0] || null;
 
   return {
     perNomination,
     totalEntries,
-    pulitzer: maxTotal > 0 ? { votes: maxTotal, winners: totalEntries.filter(e => e.votes === maxTotal) } : null,
+    pulitzer: top
+      ? { avg: top.avg, sum: top.sum, count: top.count, winners: totalEntries.filter(e => sameAvg(e, top)) }
+      : null,
   };
 }
 
@@ -292,8 +400,8 @@ function computeResults() {
 
 const PHASE_TITLES = {
   registration: 'НАБОР В РЕДАКЦИЮ',
-  preparation: 'ИДЁТ ПОДГОТОВКА РАССЛЕДОВАНИЙ',
-  voting: 'ГОЛОСОВАНИЕ ОТКРЫТО',
+  preparation: 'ГОТОВИМ ВЫПУСК',
+  show: 'ИДУТ ВЫСТУПЛЕНИЯ',
   results: 'ИТОГИ ВЫПУСКА',
 };
 
@@ -319,7 +427,7 @@ async function handleApi(req, res, pathname) {
     }
     if (!name) return send(res, 400, { error: 'Укажи имя (до 40 символов) — под ним выйдешь в номер' });
     if (!password) return send(res, 400, { error: 'Пароль: минимум 6 символов' });
-    if (!facts) return send(res, 400, { error: 'Нужен хотя бы один факт о себе (1–2 факта, 5–400 символов каждый)' });
+    if (!facts) return send(res, 400, { error: 'Нужны 2 факта о себе (5–400 символов каждый)' });
     if (facts.some(f => f.toLowerCase().includes(password.toLowerCase()))) {
       return send(res, 400, { error: 'Пароль не должен повторять текст факта 😏' });
     }
@@ -330,7 +438,7 @@ async function handleApi(req, res, pathname) {
       loginLower: login.toLowerCase(),
       name,
       ...makePasswordRecord(password),
-      isAdmin: typeof body.adminCode === 'string' && body.adminCode.trim() && body.adminCode.trim() === ADMIN_CODE,
+      isAdmin: checkAdminCode(body.adminCode),
       facts,
       createdAt: new Date().toISOString(),
     };
@@ -369,28 +477,48 @@ async function handleApi(req, res, pathname) {
       return send(res, 400, { error: 'Жеребьёвка проведена — факты уже разошлись по конвертам' });
     }
     const facts = normFacts(body.facts);
-    if (!facts) return send(res, 400, { error: 'Нужен хотя бы один факт (1–2 факта, 5–400 символов каждый)' });
+    if (!facts) return send(res, 400, { error: 'Нужны 2 факта о себе (5–400 символов каждый)' });
     me.facts = facts;
     saveDb();
     return send(res, 200, { ok: true });
   }
 
-  if (req.method === 'POST' && pathname === '/api/ballot') {
+  if (req.method === 'POST' && pathname === '/api/rate') {
     if (!me) return send(res, 401, { error: 'Нужно войти' });
-    if (db.state.phase !== 'voting') {
-      return send(res, 400, { error: 'Голосование сейчас не идёт' });
+    if (db.state.phase !== 'show') {
+      return send(res, 400, { error: 'Оценивать можно только во время выступлений' });
     }
-    const targets = NOMINATIONS.map(n => body[n.key]);
-    for (const t of targets) {
-      if (typeof t !== 'string' || !db.users.some(u => u.id === t && u.id !== me.id)) {
-        return send(res, 400, { error: 'В каждой номинации нужно выбрать расследование другого участника' });
-      }
+    ensureShowOrder();
+    const editorId = body.editorId;
+    const nom = body.nom;
+    const stars = Number(body.stars);
+    if (typeof editorId !== 'string' || !db.users.some(u => u.id === editorId) || !db.assignments[editorId]) {
+      return send(res, 400, { error: 'Выступающий не найден' });
     }
-    const ballot = {};
-    NOMINATIONS.forEach((n, i) => { ballot[n.key] = targets[i]; });
-    db.ballots[me.id] = ballot;
+    if (editorId === me.id) {
+      return send(res, 400, { error: 'За своё выступление ставить звёзды нельзя' });
+    }
+    const edIdx = db.state.order.indexOf(editorId);
+    if (edIdx === -1 || edIdx > db.state.currentIdx) {
+      return send(res, 400, { error: 'Этот участник ещё не выступал' });
+    }
+    if (!NOMINATIONS.some(n => n.key === nom)) {
+      return send(res, 400, { error: 'Неизвестная номинация' });
+    }
+    if (!isValidStar(stars)) {
+      return send(res, 400, { error: 'Оценка: целое число звёзд от 1 до 5' });
+    }
+    if (!db.ratings[editorId]) db.ratings[editorId] = {};
+    if (!db.ratings[editorId][me.id]) db.ratings[editorId][me.id] = {};
+    db.ratings[editorId][me.id][nom] = stars;
     saveDb();
-    return send(res, 200, { ok: true });
+    return send(res, 200, {
+      ok: true,
+      editorId,
+      myRatings: db.ratings[editorId][me.id],
+      ratedCount: ratedCountFor(editorId),
+      expectedRaters: expectedRatersFor(editorId),
+    });
   }
 
   // ---- админ-панель («штаб») ----
@@ -409,7 +537,7 @@ async function handleApi(req, res, pathname) {
     const user = db.users.find(u => u.id === body.userId);
     if (!user) return send(res, 404, { error: 'Участник не найден' });
     const facts = normFacts(body.facts);
-    if (!facts) return send(res, 400, { error: 'Факт: 1–2 штуки, 5–400 символов каждый' });
+    if (!facts) return send(res, 400, { error: 'Нужны 2 факта (5–400 символов каждый)' });
     user.facts = facts;
     saveDb();
     return send(res, 200, { ok: true });
@@ -423,7 +551,9 @@ async function handleApi(req, res, pathname) {
     }
     const idx = db.users.findIndex(u => u.id === body.userId);
     if (idx === -1) return send(res, 404, { error: 'Участник не найден' });
+    const removedId = db.users[idx].id;
     db.users.splice(idx, 1);
+    db.state.order = db.state.order.filter(id => id !== removedId);
     saveDb();
     return send(res, 200, { ok: true });
   }
@@ -460,24 +590,62 @@ async function handleApi(req, res, pathname) {
     if (denied) return send(res, denied.code, { error: denied.msg });
     const target = body.phase;
     const allowed = {
-      preparation: ['voting'],
-      voting: ['results', 'preparation'],
-      results: ['voting'],
+      preparation: ['show'],
+      show: ['results', 'preparation'],
+      results: ['show'],
     };
     if (!(db.state.phase in allowed) || !allowed[db.state.phase].includes(target)) {
       return send(res, 400, { error: 'Такой переход фаз сейчас невозможен' });
     }
+    if (target === 'show') {
+      ensureShowOrder();
+      if (!db.state.showAt) {
+        db.state.currentIdx = 0;
+        db.state.showAt = new Date().toISOString();
+      }
+    }
+    if (target === 'results') {
+      db.state.resultsAt = db.state.resultsAt || new Date().toISOString();
+    }
     db.state.phase = target;
-    if (target === 'voting') db.state.votingAt = db.state.votingAt || new Date().toISOString();
-    if (target === 'results') db.state.resultsAt = db.state.resultsAt || new Date().toISOString();
     saveDb();
     return send(res, 200, { ok: true });
+  }
+
+  if (req.method === 'POST' && pathname === '/api/admin/step') {
+    const denied = needAdmin();
+    if (denied) return send(res, denied.code, { error: denied.msg });
+    if (db.state.phase !== 'show') {
+      return send(res, 400, { error: 'Переключать выступающих можно только во время эфира' });
+    }
+    ensureShowOrder();
+    if (!db.state.order.length) {
+      return send(res, 400, { error: 'Список выступающих пуст' });
+    }
+    if (body.dir === 'prev') {
+      db.state.currentIdx = Math.max(0, db.state.currentIdx - 1);
+    } else if (body.dir === 'next') {
+      db.state.currentIdx = Math.min(db.state.order.length - 1, db.state.currentIdx + 1);
+    } else if (Number.isInteger(body.index)) {
+      if (body.index < 0 || body.index >= db.state.order.length) {
+        return send(res, 400, { error: 'Некорректный номер выступающего' });
+      }
+      db.state.currentIdx = body.index;
+    } else {
+      return send(res, 400, { error: 'Укажи направление (prev/next) или номер' });
+    }
+    saveDb();
+    return send(res, 200, { ok: true, currentIdx: db.state.currentIdx });
   }
 
   if (req.method === 'POST' && pathname === '/api/admin/order') {
     const denied = needAdmin();
     if (denied) return send(res, denied.code, { error: denied.msg });
+    if (db.state.phase === 'show' || db.state.phase === 'results') {
+      return send(res, 400, { error: 'Во время выступлений или после итогов порядок менять нельзя' });
+    }
     db.state.order = shuffle(db.users.map(u => u.id));
+    db.state.currentIdx = 0;
     saveDb();
     return send(res, 200, { ok: true });
   }
@@ -494,21 +662,17 @@ async function handleApi(req, res, pathname) {
   }
 
   if (req.method === 'GET' && pathname === '/api/state') {
-    const votes = Object.values(db.ballots).length;
-    const users = db.users.map(u => ({ id: u.id, name: u.name }));
-
     const payload = {
       ok: true,
       phase: db.state.phase,
-      phaseTitle: PHASE_TITLES[db.state.phase],
+      phaseTitle: PHASE_TITLES[db.state.phase] || '',
       eventDate: db.state.eventDate,
       drawAt: db.state.drawAt,
       noms: NOMINATIONS,
       participantsCount: db.users.length,
-      votedCount: votes,
-      me: me ? { id: me.id, name: me.name, login: me.login, isAdmin: me.isAdmin, facts: me.facts } : null,
+      me: me ? { id: me.id, name: me.name, login: me.login, isAdmin: Boolean(me.isAdmin), facts: me.facts } : null,
       envelope: null,
-      ballot: null,
+      show: null,
       investigations: null,
       results: null,
       order: null,
@@ -520,35 +684,80 @@ async function handleApi(req, res, pathname) {
       const victim = db.users.find(u => u.id === a.victimId);
       if (victim) payload.envelope = { victimId: victim.id, victimName: victim.name, facts: a.facts };
     }
-    if (me && db.ballots[me.id]) payload.ballot = db.ballots[me.id];
 
-    if (db.state.phase === 'voting' || db.state.phase === 'results') {
+    let currentEditorId = null;
+    if (db.state.phase === 'show') {
+      ensureShowOrder();
+      currentEditorId = db.state.order[db.state.currentIdx] || null;
+      if (me && currentEditorId) {
+        const curEditor = db.users.find(u => u.id === currentEditorId);
+        const curAsgn = db.assignments[currentEditorId];
+        const curVictim = curAsgn ? db.users.find(u => u.id === curAsgn.victimId) : null;
+        if (curEditor && curAsgn) {
+          payload.show = {
+            currentIdx: db.state.currentIdx,
+            total: db.state.order.length,
+            current: {
+              editorId: curEditor.id,
+              editorName: curEditor.name,
+              victimName: curVictim ? curVictim.name : '???',
+              // Факты жертвы отдаём только самому выступающему — как шпаргалку на время рассказа.
+              victimFacts: me.id === curEditor.id ? curAsgn.facts : null,
+            },
+            myRatings: (db.ratings[curEditor.id] && db.ratings[curEditor.id][me.id]) || {},
+            ratedCount: ratedCountFor(curEditor.id),
+            expectedRaters: expectedRatersFor(curEditor.id),
+            queue: db.state.order.map((id, idx) => {
+              const ed = db.users.find(u => u.id === id);
+              const asgn = db.assignments[id];
+              const vic = asgn ? db.users.find(u => u.id === asgn.victimId) : null;
+              const status = idx < db.state.currentIdx ? 'done' : (idx === db.state.currentIdx ? 'current' : 'pending');
+              const myDone = id === me.id ? null : isUserFullyRatedSpeaker(id, me.id);
+              return {
+                idx,
+                editorId: id,
+                editorName: ed ? ed.name : '???',
+                // Интрига сохраняется: жертву раскрываем, только когда до человека дошла очередь.
+                victimName: status === 'pending' ? null : (vic ? vic.name : '???'),
+                status,
+                myDone,
+              };
+            }),
+          };
+        }
+      }
+    }
+
+    if (db.state.phase === 'results') {
       payload.investigations = db.users
         .filter(u => db.assignments[u.id])
         .map(u => {
           const victim = db.users.find(x => x.id === db.assignments[u.id].victimId);
           return { editorId: u.id, editorName: u.name, victimName: victim ? victim.name : '???' };
         });
+      payload.results = computeResults();
+      if (db.state.order.length) {
+        payload.order = db.state.order
+          .map(id => db.users.find(u => u.id === id))
+          .filter(Boolean)
+          .map(u => u.name);
+      }
     }
-    if (db.state.phase === 'results') payload.results = computeResults();
 
     if (me && me.isAdmin) {
       payload.admin = {
         users: db.users.map(u => ({
           id: u.id, login: u.login, name: u.name, facts: u.facts,
-          isAdmin: u.isAdmin, voted: !!db.ballots[u.id],
+          isAdmin: Boolean(u.isAdmin),
+          ratedCurrent: (db.state.phase === 'show' && currentEditorId && u.id !== currentEditorId)
+            ? isUserFullyRatedSpeaker(currentEditorId, u.id)
+            : null,
         })),
         orderNames: db.state.order
           .map(id => db.users.find(u => u.id === id))
           .filter(Boolean)
           .map(u => u.name),
       };
-    } else if (db.state.order.length && (db.state.phase === 'voting' || db.state.phase === 'results')) {
-      // Порядок выступлений становится публичным только на самой планёрке.
-      payload.order = db.state.order
-        .map(id => db.users.find(u => u.id === id))
-        .filter(Boolean)
-        .map(u => u.name);
     }
 
     return send(res, 200, payload);
@@ -560,6 +769,7 @@ async function handleApi(req, res, pathname) {
 // ------------------------- Статика -------------------------
 
 const STATIC_FILES = {
+  '/desk.png': ['desk.png', 'image/png'],
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/index.html': ['index.html', 'text/html; charset=utf-8'],
   '/app.js': ['app.js', 'application/javascript; charset=utf-8'],
