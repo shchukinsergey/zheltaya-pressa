@@ -1,0 +1,662 @@
+/* ===== Жёлтая пресса · Новогодний выпуск ===== */
+
+* { box-sizing: border-box; }
+
+:root {
+  --bg1: #0a0f24;
+  --bg2: #141b3c;
+  --card: rgba(21, 27, 60, 0.82);
+  --line: rgba(255, 210, 63, 0.18);
+  --yellow: #ffd23f;
+  --yellow-dim: #d9a326;
+  --red: #ff4757;
+  --green: #2ed573;
+  --text: #f2f3f7;
+  --muted: #9aa3c7;
+}
+
+html, body { margin: 0; padding: 0; }
+
+body {
+  min-height: 100vh;
+  background:
+    radial-gradient(1200px 500px at 50% -10%, rgba(90, 110, 255, 0.25), transparent 70%),
+    linear-gradient(180deg, var(--bg1), var(--bg2) 60%, var(--bg1));
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  overflow-x: hidden;
+}
+
+#snow {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* ---------- Гирлянда ---------- */
+
+.garland {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 50;
+  display: flex;
+  justify-content: space-around;
+  height: 18px;
+  pointer-events: none;
+  background: none;
+}
+.garland::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: -20px;
+  right: -20px;
+  height: 2px;
+  background: #060a18;
+  box-shadow: 0 1px 0 rgba(255,255,255,0.08);
+}
+.bulb {
+  width: 9px;
+  height: 13px;
+  margin-top: -3px;
+  border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%;
+  animation: bulb-glow 1.8s ease-in-out infinite alternate;
+  flex: 0 0 auto;
+}
+.bulb::before {
+  content: "";
+  display: block;
+  width: 3px;
+  height: 3px;
+  margin: -1px auto 0;
+  background: #333;
+  border-radius: 1px;
+}
+.bulb.c0 { background: #ff5a5a; box-shadow: 0 0 10px 2px rgba(255, 90, 90, 0.75); }
+.bulb.c1 { background: #ffd23f; box-shadow: 0 0 10px 2px rgba(255, 210, 63, 0.75); }
+.bulb.c2 { background: #6aff8f; box-shadow: 0 0 10px 2px rgba(106, 255, 143, 0.75); }
+.bulb.c3 { background: #5ad0ff; box-shadow: 0 0 10px 2px rgba(90, 208, 255, 0.75); }
+.bulb.c4 { background: #ff5ad0; box-shadow: 0 0 10px 2px rgba(255, 90, 208, 0.75); }
+.bulb:nth-child(odd)  { animation-delay: 0.9s; }
+.bulb:nth-child(3n)  { animation-delay: 0.4s; }
+.bulb:nth-child(4n)  { animation-delay: 1.3s; }
+@keyframes bulb-glow {
+  from { opacity: 1; }
+  to   { opacity: 0.35; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bulb { animation: none; }
+}
+
+/* ---------- Шапка-макет газеты ---------- */
+
+.masthead-wrap {
+  position: relative;
+  z-index: 1;
+  text-align: center;
+  padding: 44px 14px 6px;
+}
+.masthead {
+  margin: 0;
+  font-family: Impact, "Arial Black", "Haettenschweiler", sans-serif;
+  font-size: clamp(2.4rem, 10vw, 5rem);
+  line-height: 0.95;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--yellow);
+  transform: rotate(-1.2deg);
+  text-shadow:
+    0 0 18px rgba(255, 210, 63, 0.35),
+    3px 3px 0 #804d00,
+    -1px -1px 0 #804d00;
+}
+.subline {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 0.95rem;
+  letter-spacing: 0.06em;
+}
+.sticker {
+  display: inline-block;
+  position: absolute;
+  top: 22px;
+  right: 6%;
+  background: var(--red);
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.72rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 5px 10px;
+  border-radius: 4px;
+  transform: rotate(6deg);
+  box-shadow: 0 4px 14px rgba(255, 71, 87, 0.5);
+  animation: sticker-wob 3s ease-in-out infinite alternate;
+}
+@keyframes sticker-wob {
+  from { transform: rotate(4deg); }
+  to   { transform: rotate(8deg) scale(1.04); }
+}
+
+.phasebar {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 14px 2px;
+}
+.badge {
+  background: var(--yellow);
+  color: #1a1a1a;
+  font-weight: 800;
+  font-size: 0.78rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 5px 12px;
+  border-radius: 999px;
+  transform: rotate(-1deg);
+}
+#userbox {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+#userbox .who {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* ---------- Каркас ---------- */
+
+main {
+  position: relative;
+  z-index: 1;
+  max-width: 780px;
+  margin: 18px auto 40px;
+  padding: 0 14px;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 18px 18px 16px;
+  margin: 14px 0;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+h2.card-title {
+  margin: 0 0 10px;
+  font-family: Impact, "Arial Black", sans-serif;
+  font-size: 1.5rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--yellow);
+}
+h3 {
+  margin: 0 0 8px;
+  font-size: 1.02rem;
+}
+.muted { color: var(--muted); }
+.small { font-size: 0.85rem; }
+.center { text-align: center; }
+
+.footer {
+  position: relative;
+  z-index: 1;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.8rem;
+  padding: 20px 14px 90px;
+}
+
+/* ---------- Формы ---------- */
+
+label.f {
+  display: block;
+  margin: 12px 0 4px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+input.f, textarea.f {
+  width: 100%;
+  background: #0c1130;
+  color: var(--text);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 1rem;
+  font-family: inherit;
+}
+input.f:focus, textarea.f:focus {
+  outline: 2px solid rgba(255, 210, 63, 0.5);
+  border-color: var(--yellow-dim);
+}
+textarea.f { min-height: 64px; resize: vertical; }
+
+.btn {
+  display: inline-block;
+  border: 0;
+  border-radius: 12px;
+  padding: 11px 18px;
+  margin: 8px 4px 2px;
+  background: var(--yellow);
+  color: #1a1a1a;
+  font-weight: 800;
+  font-size: 0.95rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(255, 210, 63, 0.25);
+  font-family: inherit;
+}
+.btn:active { transform: translateY(1px) rotate(-0.5deg); }
+.btn.ghost {
+  background: transparent;
+  color: var(--yellow);
+  border: 2px dashed rgba(255, 210, 63, 0.5);
+  box-shadow: none;
+}
+.btn.danger {
+  background: var(--red);
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(255, 71, 87, 0.3);
+}
+.btn.small { padding: 6px 10px; font-size: 0.75rem; border-radius: 8px; }
+.btn:disabled { opacity: 0.5; cursor: wait; }
+
+/* плашка про невосстановимый пароль */
+.warn-plaque {
+  margin: 14px 0 6px;
+  background: var(--yellow);
+  color: #17171a;
+  border: 2px dashed #a06a00;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.45;
+  transform: rotate(-0.4deg);
+}
+.warn-plaque .big {
+  display: block;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 0.9rem;
+  font-weight: 900;
+  margin-bottom: 2px;
+}
+
+.ok-note {
+  background: rgba(46, 213, 115, 0.12);
+  border: 1px solid rgba(46, 213, 115, 0.4);
+  color: #7effb3;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 0.88rem;
+  margin: 10px 0;
+}
+.err-note {
+  background: rgba(255, 71, 87, 0.12);
+  border: 1px solid rgba(255, 71, 87, 0.4);
+  color: #ff9aa4;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 0.88rem;
+  margin: 10px 0;
+}
+
+/* ---------- Табы, правила ---------- */
+
+.tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+.tab {
+  flex: 1;
+  padding: 10px;
+  text-align: center;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  font-size: 0.85rem;
+  border: 2px solid rgba(255, 210, 63, 0.35);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.tab.active {
+  background: var(--yellow);
+  color: #1a1a1a;
+  border-color: var(--yellow);
+}
+
+details.rules {
+  margin: 14px 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(10, 15, 36, 0.6);
+}
+details.rules summary {
+  cursor: pointer;
+  padding: 12px 14px;
+  font-weight: 700;
+  color: var(--yellow);
+  letter-spacing: 0.03em;
+  user-select: none;
+}
+details.rules[open] summary { border-bottom: 1px solid var(--line); }
+details.rules .rules-body { padding: 10px 16px 14px; font-size: 0.92rem; }
+details.rules ol { margin: 8px 0; padding-left: 22px; }
+details.rules li { margin: 5px 0; }
+
+/* ---------- Списки, конверт ---------- */
+
+.facts-list { list-style: none; margin: 8px 0; padding: 0; }
+.facts-list li {
+  background: rgba(255, 210, 63, 0.08);
+  border-left: 3px solid var(--yellow);
+  border-radius: 0 10px 10px 0;
+  padding: 9px 12px;
+  margin: 7px 0;
+  font-size: 0.95rem;
+}
+
+.victim-name {
+  font-family: Impact, "Arial Black", sans-serif;
+  font-size: clamp(1.7rem, 6vw, 2.4rem);
+  text-transform: uppercase;
+  color: #fff;
+  letter-spacing: 0.03em;
+  margin: 4px 0 8px;
+  text-shadow: 0 0 14px rgba(255, 210, 63, 0.5);
+}
+
+.envelope {
+  width: min(400px, 88vw);
+  margin: 22px auto 10px;
+  position: relative;
+  perspective: 900px;
+  cursor: pointer;
+  user-select: none;
+}
+.env-back {
+  height: 250px;
+  background: linear-gradient(180deg, #f4c94f, #d9a326);
+  border-radius: 12px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45), inset 0 0 0 2px rgba(0, 0, 0, 0.15);
+  position: relative;
+}
+.env-front {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 62%;
+  background: linear-gradient(180deg, #e8b62c, #c78f1a);
+  clip-path: polygon(0 100%, 100% 100%, 100% 35%, 50% 82%, 0 35%);
+  border-radius: 0 0 12px 12px;
+}
+.env-flap {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 55%;
+  background: linear-gradient(180deg, #f7d05e, #e0aa2f);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  transform-origin: top center;
+  transition: transform 0.7s ease;
+  z-index: 3;
+  backface-visibility: visible;
+}
+.env-seal {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 64px;
+  height: 64px;
+  background: radial-gradient(circle at 35% 30%, #ff6b7a, #b3122a);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30px;
+  z-index: 4;
+  box-shadow: 0 6px 18px rgba(179, 18, 42, 0.5);
+  transition: opacity 0.4s ease;
+}
+.env-hintline {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 5;
+  pointer-events: none;
+  color: #4a2f00;
+  font-weight: 900;
+  font-size: 1.05rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.4);
+  transition: opacity 0.3s ease;
+}
+.envelope.open .env-flap { transform: rotateX(178deg); z-index: 1; }
+.envelope.open .env-seal,
+.envelope.open .env-hintline { opacity: 0; }
+.env-card {
+  position: absolute;
+  left: 5%; right: 5%; bottom: 8%;
+  background: #fffef2;
+  color: #222;
+  border-radius: 8px;
+  padding: 14px;
+  text-align: center;
+  z-index: 2;
+  transform: translateY(26%) scale(0.94);
+  opacity: 0;
+  transition: transform 0.55s ease 0.35s, opacity 0.55s ease 0.35s;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+}
+.env-card .env-who {
+  font-family: Impact, "Arial Black", sans-serif;
+  font-size: 1.25rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.envelope.open .env-card { opacity: 1; transform: translateY(0) scale(1); }
+.envelope.open { cursor: default; }
+
+/* ---------- Голосование ---------- */
+
+.nom-block {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 12px 8px;
+  margin: 14px 0;
+  background: rgba(12, 17, 48, 0.55);
+}
+.nom-title {
+  font-weight: 900;
+  font-size: 1.05rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.nom-hint { color: var(--muted); font-size: 0.83rem; margin: 2px 0 10px; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  background: #101638;
+  color: var(--text);
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  font-family: inherit;
+}
+.chip .vic { color: var(--muted); font-size: 0.78rem; }
+.chip:hover { border-color: rgba(255, 210, 63, 0.6); }
+.chip.sel {
+  background: var(--yellow);
+  color: #1a1a1a;
+  border-color: var(--yellow);
+  box-shadow: 0 0 16px rgba(255, 210, 63, 0.45);
+}
+.chip.sel .vic { color: #4a2f00; }
+
+/* ---------- Итоги ---------- */
+
+.pulitzer {
+  text-align: center;
+  background:
+    linear-gradient(180deg, rgba(255, 210, 63, 0.16), rgba(255, 210, 63, 0.05));
+  border: 2px solid rgba(255, 210, 63, 0.55);
+  border-radius: 18px;
+  padding: 18px 14px;
+  margin: 16px 0;
+  box-shadow: 0 0 40px rgba(255, 210, 63, 0.15) inset;
+}
+.pulitzer .p-title {
+  font-family: Impact, "Arial Black", sans-serif;
+  font-size: 1.6rem;
+  text-transform: uppercase;
+  color: var(--yellow);
+  letter-spacing: 0.05em;
+  margin: 4px 0;
+}
+.pulitzer .p-name {
+  font-family: Impact, "Arial Black", sans-serif;
+  font-size: clamp(1.8rem, 7vw, 2.8rem);
+  color: #fff;
+  text-transform: uppercase;
+  margin: 6px 0;
+  text-shadow: 0 0 18px rgba(255, 210, 63, 0.6);
+}
+
+.winner-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 10px;
+  margin: 4px 0;
+}
+.winner-row.top {
+  background: rgba(255, 210, 63, 0.14);
+  border: 1px solid rgba(255, 210, 63, 0.45);
+}
+.votes {
+  font-weight: 800;
+  color: var(--yellow);
+  white-space: nowrap;
+}
+
+.tally-list { margin: 8px 0 4px; padding: 0; }
+
+/* ---------- Штаб (админка) ---------- */
+
+details.hq {
+  margin: 16px 0;
+  border: 2px dashed rgba(255, 90, 208, 0.45);
+  border-radius: 14px;
+  background: rgba(30, 12, 38, 0.5);
+}
+details.hq summary {
+  cursor: pointer;
+  padding: 13px 16px;
+  font-weight: 800;
+  color: #ff8ede;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  font-size: 0.95rem;
+  user-select: none;
+}
+details.hq[open] summary { border-bottom: 1px dashed rgba(255, 90, 208, 0.35); }
+details.hq .hq-body { padding: 12px 14px 16px; }
+
+.user-row {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin: 10px 0;
+  background: rgba(12, 17, 48, 0.5);
+}
+.user-row .u-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.user-row .u-name { font-weight: 800; }
+.user-row .u-login { color: var(--muted); font-size: 0.82rem; }
+.tag {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 90, 208, 0.2);
+  color: #ff8ede;
+  text-transform: uppercase;
+}
+.tag.green { background: rgba(46, 213, 115, 0.18); color: #7effb3; }
+
+.hq-controls { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+
+.order-list { padding-left: 22px; margin: 8px 0; }
+.order-list li { margin: 4px 0; }
+
+/* ---------- Тост ---------- */
+
+#toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%) translateY(20px);
+  z-index: 100;
+  background: var(--yellow);
+  color: #17171a;
+  font-weight: 700;
+  padding: 10px 18px;
+  border-radius: 999px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  max-width: 90vw;
+  text-align: center;
+}
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+#toast.err { background: var(--red); color: #fff; }
+
+/* ---------- Мелочи ---------- */
+
+.countdown {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--yellow);
+  text-align: center;
+  margin: 8px 0;
+}
+.spark { color: var(--yellow); }
+hr.sep { border: 0; border-top: 1px dashed var(--line); margin: 16px 0; }
+
+@media (max-width: 560px) {
+  .sticker { right: 2%; font-size: 0.62rem; }
+  .card { padding: 14px; border-radius: 13px; }
+  .btn { width: 100%; margin: 8px 0 4px; }
+  .btn.small { width: auto; }
+  .tabs .tab { font-size: 0.78rem; padding: 8px 6px; }
+}

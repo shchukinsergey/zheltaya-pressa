@@ -1,0 +1,7 @@
+meta:
+  environment: nodejs
+  toolchain:
+    name: npm
+run:
+  command: node server.js
+  containerPort: 3000
