@@ -14,14 +14,27 @@ let draft = {};        // черновик бюллетеня { plausible: id, f
 // ---------- API ----------
 
 async function api(path, body) {
-  const opts = body
-    ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
-    : {};
-  const res = await fetch(path, opts);
-  let data = {};
-  try { data = await res.json(); } catch { /* пустой ответ */ }
-  if (!res.ok || data.error) throw new Error(data.error || 'HTTP ' + res.status);
-  return data;
+  // Таймаут: если сеть молчит 15 секунд — показываем ошибку, а не крутим «бесконечную загрузку».
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 15000);
+  const opts = {
+    signal: ctl.signal,
+    ...(body
+      ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+      : {}),
+  };
+  try {
+    const res = await fetch(path, opts);
+    let data = {};
+    try { data = await res.json(); } catch { /* пустой ответ */ }
+    if (!res.ok || data.error) throw new Error(data.error || 'HTTP ' + res.status);
+    return data;
+  } catch (err) {
+    if (err.name === 'AbortError') throw new Error('Сервер не отвечает уже 15 секунд — обнови страницу');
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function boot() {
@@ -31,7 +44,13 @@ async function boot() {
     $('#app').innerHTML = '<div class="card err-note">Сервер недоступен: ' + esc(e.message) + '</div>';
     return;
   }
-  render();
+  try {
+    render();
+  } catch (e) {
+    console.error('Ошибка отрисовки:', e);
+    $('#app').innerHTML = '<div class="card err-note">Экран сломался: ' + esc(e.message) +
+      '<br>Обнови страницу — данные не пострадали.</div>';
+  }
 }
 
 // ---------- Тост ----------
@@ -39,11 +58,18 @@ async function boot() {
 let toastTimer = null;
 function toast(msg, isErr) {
   const t = $('#toast');
+  if (!t) { console.warn('toast (нет элемента #toast):', msg); return; }
   t.textContent = msg;
   t.className = 'show' + (isErr ? ' err' : '');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { t.className = ''; }, 3200);
 }
+
+// Сеть молчит или JS споткнулся — молчание хуже ошибки: любой непойманный сбой показываем.
+window.addEventListener('unhandledrejection', e => {
+  const msg = e.reason && e.reason.message ? e.reason.message : 'неизвестная ошибка';
+  toast('Что-то пошло не так: ' + msg, true);
+});
 
 // ---------- Экраны ----------
 
@@ -476,8 +502,8 @@ document.addEventListener('submit', async e => {
         name: val('name'), login: val('login'), password: val('pass1'),
         facts, adminCode: val('adminCode'),
       });
+      boot(); // рисуем кабинет сразу, поздравление — сверху тостом
       toast('Добро пожаловать в редакцию 🎉');
-      boot();
     }
     else if (act === 'login') {
       await api('/api/login', { login: val('login'), password: f.elements.pass1.value });

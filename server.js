@@ -601,6 +601,15 @@ const server = http.createServer((req, res) => {
     return send(res, 400, { error: 'Некорректный запрос' });
   }
 
+  // Журнал API-запросов: видно каждый шаг и его длительность (помогает ловить зависания).
+  const t0 = Date.now();
+  res.on('finish', () => {
+    if (pathname.startsWith('/api/')) {
+      console.log(new Date().toISOString() + ' ' + req.method + ' ' + pathname +
+        ' → ' + res.statusCode + ' (' + (Date.now() - t0) + ' ms)');
+    }
+  });
+
   if (pathname.startsWith('/api/')) {
     handleApi(req, res, pathname).catch(err => {
       console.error('API error:', err);
@@ -618,6 +627,12 @@ const server = http.createServer((req, res) => {
 loadDb();
 pruneSessions();
 saveDb();
+
+// Ошибки протокола на уровне сокета (обрывы, битые запросы) — в журнал, а не в тишину.
+server.on('clientError', (err, socket) => {
+  console.warn('clientError: ' + err.message);
+  if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
+});
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log('📰 «Жёлтая пресса» вышла в номер: http://0.0.0.0:' + PORT);
