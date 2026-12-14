@@ -1022,6 +1022,27 @@ function fmtDate(iso) {
 }
 
 
+function addSnow() {
+  const layer = document.createElement('div');
+  layer.className = 'snow';
+  layer.setAttribute('aria-hidden', 'true');
+  const count = Math.min(150, Math.ceil(innerWidth / 11));
+  for (let i = 0; i < count; i++) {
+    const flake = document.createElement('i');
+    const depth = Math.random();
+    const duration = 22 - depth * 12 + Math.random() * 4;
+    flake.style.left = Math.random() * 100 + '%';
+    flake.style.width = flake.style.height = 1.5 + depth * 3.5 + 'px';
+    flake.style.opacity = 0.3 + depth * 0.55;
+    flake.style.setProperty('--drift', (Math.random() - 0.35) * 70 + 'px');
+    flake.style.animationDuration = duration + 's';
+    flake.style.animationDelay = -Math.random() * duration + 's';
+    layer.append(flake);
+  }
+  document.body.prepend(layer);
+}
+addSnow();
+
 const headlines = [
   'Дима Милютин закрыл Legal за нетрадиционное предъявление ИД',
   'Нотариус заверил, что мандарины без косточек',
